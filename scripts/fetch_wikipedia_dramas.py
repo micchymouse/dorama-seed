@@ -427,8 +427,9 @@ def wiki_fields(page):
         return None
     wd, tm = parse_airtime(fb.get("放送時間", ""))
     wd, tm = R.broadcast_night(wd, tm)     # 深夜枠は前夜の曜日・24時超表記へ
+    # 取れなかったら None(空文字だと apply_wiki_fields の「既存値を残す」をすり抜ける)
     network = (clean(fb.get("放送局", "")) or clean(fb.get("製作", ""))
-               or clean(fb.get("制作", "")))
+               or clean(fb.get("制作", "")) or None)
     name = (strip_title(clean(fb.get("番組名", "")))
             or re.sub(r"\s*\([^()]*\)$", "", page["title"]))
     start_iso = f"{start[0]:04d}-{start[1]:02d}-{start[2]:02d}"
@@ -468,6 +469,12 @@ def apply_wiki_fields(record, fields, page):
     for k in WIKI_INFO_KEYS:
         if fields[k] is None and record.get(k) is not None:
             continue                   # 取れなかった項目は既存値を残す
+        if (k == "network"
+                and not R.network_recognized(fields["network"], fields["slot"])
+                and R.network_recognized(record.get("network"), record.get("slot"))):
+            # 放送局欄が空で「製作」欄の委員会名などに落ちた値で、
+            # 放送局と判定できる既存値(手動確定のテレビ大阪等)を潰さない。
+            continue
         if record.get(k) != fields[k]:
             record[k] = fields[k]
             changed = True
