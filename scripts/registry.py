@@ -269,6 +269,17 @@ _NETWORK_OVERRIDE = {
 }
 
 
+def network_recognized(network, slot=None):
+    """network(+slot)から放送局を特定できるか。
+    局名トークンを含むか、slot が単一局に一意な放送枠なら True。
+    「○○」製作委員会 だけのような制作主体名は False(放送局ではない)。
+    """
+    raw = (network or "").strip()
+    if any(token in raw for token, _ in _NETWORK_TOKENS):
+        return True
+    return bool(slot) and slot.strip() in _SLOT_NETWORK
+
+
 def canonical_network(network, slot=None, catalog_id=None):
     """配信用に network をキー局名へ正規化する。
     0) catalogId が手動確定マップにあればそれを最優先で使う。
