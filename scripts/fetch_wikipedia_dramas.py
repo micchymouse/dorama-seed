@@ -469,12 +469,19 @@ def apply_wiki_fields(record, fields, page):
     for k in WIKI_INFO_KEYS:
         if fields[k] is None and record.get(k) is not None:
             continue                   # 取れなかった項目は既存値を残す
-        if (k == "network"
-                and not R.network_recognized(fields["network"], fields["slot"])
-                and R.network_recognized(record.get("network"), record.get("slot"))):
-            # 放送局欄が空で「製作」欄の委員会名などに落ちた値で、
-            # 放送局と判定できる既存値(手動確定のテレビ大阪等)を潰さない。
-            continue
+        if k == "network" and record.get("network"):
+            new_ok = R.network_recognized(fields["network"], fields["slot"])
+            old_ok = R.network_recognized(record.get("network"), record.get("slot"))
+            if not new_ok and old_ok:
+                # 放送局欄が空で「製作」欄の委員会名などに落ちた値で、
+                # 放送局と判定できる既存値(手動確定のテレビ大阪等)を潰さない。
+                continue
+            if (new_ok and old_ok
+                    and R.canonical_network(fields["network"], fields["slot"])
+                    == R.canonical_network(record.get("network"), record.get("slot"))):
+                # 配信値(キー局)が同じなら、整えた既存表記(「MBS」等)を
+                # 委員会名つきの生値で毎回戻さない(冪等性のため)。
+                continue
         if record.get(k) != fields[k]:
             record[k] = fields[k]
             changed = True
