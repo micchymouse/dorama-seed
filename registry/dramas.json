@@ -2571,8 +2571,8 @@
     "title": "この味もまたいつか恋しくなる",
     "wikipediaPageId": 5232786,
     "wikipediaTitle": "この味もまたいつか恋しくなる",
-    "network": "NHK EP",
-    "weekday": null,
+    "network": "NHK BS",
+    "weekday": "土曜",
     "time": "21:00",
     "start": "2026-11-14",
     "episodes": 2,
@@ -2581,7 +2581,7 @@
     "year": 2026,
     "cool": "autumn",
     "source": null,
-    "note": null
+    "note": "network/weekday: https://ja.wikipedia.org/wiki/この味もまたいつか恋しくなる (11/14(土)21:00〜)"
   },
   {
     "id": "d_0156",
@@ -2605,17 +2605,17 @@
     "title": "ライフトレード",
     "wikipediaPageId": 5291927,
     "wikipediaTitle": "ライフトレード〜主婦とキャバ嬢の交換人生〜",
-    "network": "「ライフトレード」製作委員会",
+    "network": "テレビ東京系",
     "weekday": "木曜",
     "time": "24:30",
     "start": "2026-10-09",
     "episodes": 12,
-    "slot": null,
+    "slot": "木ドラ24",
     "hiatus": [],
     "year": 2026,
     "cool": "autumn",
     "source": null,
-    "note": null
+    "note": "network/slot: https://ja.wikipedia.org/wiki/ライフトレード〜主婦とキャバ嬢の交換人生〜 (製作委員会名を放送局に修正)"
   },
   {
     "id": "d_0158",
@@ -3290,7 +3290,7 @@
     "network": "テレビ朝日 ストームレーベルズ",
     "weekday": "土曜",
     "time": "23:00",
-    "start": "2027-01-01",
+    "start": "2027-01-09",
     "episodes": null,
     "slot": "オシドラサタデー",
     "hiatus": [],
