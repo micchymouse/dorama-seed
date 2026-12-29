@@ -37,7 +37,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -281,6 +281,64 @@ def first_start_date(*fields):
     return None
 
 
+def parse_end_date(field, start):
+    """放送期間欄の終了日を date で返す。取れなければ None。
+
+    対応する表記(start = 開始日 (年, 月, 日)。終了側の年省略は開始年、
+    開始月より前の月なら翌年とみなす):
+      - 2026年10月19日 - 12月28日 / 2026年10月19日 - 2027年3月15日
+      - {{開始終了日と経過時間|2026|10|19|2026|12|28}} など 6 数値のテンプレート
+    「予定」「放送中」など未確定の表記でも、日付が明示されていれば採る。
+    """
+    if not field or not start:
+        return None
+    m = re.search(r"\{\{[^{}]*?\|\s*\d{4}\s*\|\s*\d{1,2}\s*\|\s*\d{1,2}\s*"
+                  r"\|\s*(\d{4})\s*\|\s*(\d{1,2})\s*\|\s*(\d{1,2})\s*[|}]", field)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        f = clean(field)
+        m = re.search(r"\d{4}年\d{1,2}月\d{1,2}日[^\d]*?[-–—−~〜～][^\d]*?"
+                      r"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日", f)
+        if not m:
+            return None
+        mo, d = int(m.group(2)), int(m.group(3))
+        if m.group(1):
+            y = int(m.group(1))
+        else:
+            y = start[0] + (1 if mo < start[1] else 0)
+    try:
+        return date(y, mo, d)
+    except ValueError:
+        return None
+
+
+def is_weekly_airtime(field):
+    """放送時間欄が「週1回・単一曜日」の表記か(帯ドラマ・複数曜日を除く)。"""
+    f = clean(field).replace("曜日", "曜")
+    head = re.split(r"\d", f, maxsplit=1)[0]   # 時刻より前の曜日表記部分
+    return len(re.findall(r"[月火水木金土日]", head)) == 1
+
+
+def episodes_from_period(start, end, hiatus, weekly):
+    """週1放送の作品について、放送期間(開始〜終了日)と休止日から話数を導出する。
+
+    infobox の話数・放送回数欄が空でも放送期間の終了日は書かれていることが多い。
+    `start` から7日おきの放送予定日のうち終了日までの数から休止日を引く。
+    推定の前提が崩れる(帯ドラマ・終了日が週次グリッドに乗らない・半年超)
+    場合は誤った話数を出さないよう None を返す。
+    """
+    base = R.parse_iso(start)
+    if not weekly or base is None or end is None:
+        return None
+    days = (end - base).days
+    if days < 0 or days % 7 or days > 7 * 26:
+        return None
+    grid = {(base + timedelta(days=7 * n)).isoformat() for n in range(days // 7 + 1)}
+    n = len(grid - set(R.align_hiatus(start, hiatus)))
+    return n or None
+
+
 def parse_airtime(field):
     f = clean(field)
     wd = re.search(r"([月火水木金土日])曜", f)
@@ -433,15 +491,23 @@ def wiki_fields(page):
     name = (strip_title(clean(fb.get("番組名", "")))
             or re.sub(r"\s*\([^()]*\)$", "", page["title"]))
     start_iso = f"{start[0]:04d}-{start[1]:02d}-{start[2]:02d}"
+    hiatus = extract_hiatus(page["text"], start_iso)
+    end = parse_end_date(fb.get("放送期間", ""), start)
+    weekly = is_weekly_airtime(fb.get("放送時間", ""))
     return {
         "title": name,
         "network": network,
         "weekday": wd,
         "time": tm,
         "start": start_iso,
-        "episodes": parse_episodes(fb),
+        # 話数欄が空なら放送期間の終了日から導出(終了日の判定に必要なため)
+        "episodes": (parse_episodes(fb)
+                     or episodes_from_period(start_iso, end, hiatus, weekly)),
+        "episodesExplicit": parse_episodes(fb) is not None,
+        "end": end,
+        "weekly": weekly,
         "slot": clean(fb.get("放送枠", "")) or None,
-        "hiatus": extract_hiatus(page["text"], start_iso),
+        "hiatus": hiatus,
     }
 
 
@@ -466,6 +532,12 @@ def apply_wiki_fields(record, fields, page):
     差分(新たに加わった分)だけを報告するために呼び出し側へ返す。
     """
     changed = False
+    before = record.get("hiatus") or []
+    merged = R.align_hiatus(fields["start"], before + fields["hiatus"])
+    if not fields.get("episodesExplicit") and fields.get("end"):
+        # 終了日からの導出は、手動登録した休止日も差し引いて数え直す
+        fields = dict(fields, episodes=episodes_from_period(
+            fields["start"], fields["end"], merged, fields.get("weekly")))
     for k in WIKI_INFO_KEYS:
         if fields[k] is None and record.get(k) is not None:
             continue                   # 取れなかった項目は既存値を残す
@@ -492,8 +564,6 @@ def apply_wiki_fields(record, fields, page):
     if record.get("year") != year or record.get("cool") != cool:
         record["year"], record["cool"] = year, cool
         changed = True
-    before = record.get("hiatus") or []
-    merged = R.align_hiatus(fields["start"], before + fields["hiatus"])
     new_dates = [d for d in merged if d not in before]
     if before != merged:
         record["hiatus"] = merged
